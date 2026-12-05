@@ -1,0 +1,9 @@
+{
+  "name": "termux-stt",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Wi-Fi English MP3 to SRT transcription app for Termux",
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "dependencies": {"busboy": "^1.6.0"}
+}
