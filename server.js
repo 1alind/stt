@@ -63,9 +63,9 @@ function transcribe(req, res) {
     inputPath = path.join(UPLOADS, Date.now() + "-" + Math.random().toString(36).slice(2) + ".mp3");
     const out = fs.createWriteStream(inputPath);
     stream.on("limit", () => { tooLarge = true; });
-    writePromise = new Promise((resolve, reject) => {
+    writePromise = new Promise(resolve => {
       out.on("finish", resolve);
-      out.on("error", reject);
+      out.on("error", err => { writeError = err.message; resolve(); });
     });
     stream.pipe(out);
   });
@@ -91,13 +91,17 @@ function transcribe(req, res) {
     const outputBase = path.join(OUTPUTS, base);
     const args = ["-m", MODEL, "-f", inputPath, "-osrt", "-of", outputBase, "-l", "en", "-t", THREADS];
     const child = spawn(WHISPER, args, { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
+    let stderr = "", settled = false;
     child.stderr.on("data", chunk => { stderr += chunk.toString(); if (stderr.length > 12000) stderr = stderr.slice(-12000); });
     child.on("error", err => {
+      if (settled) return;
+      settled = true;
       fs.rmSync(inputPath, { force: true });
       json(res, 500, { error: "Could not start whisper-cli: " + err.message });
     });
     child.on("close", code => {
+      if (settled) return;
+      settled = true;
       fs.rmSync(inputPath, { force: true });
       const srtPath = outputBase + ".srt";
       if (code !== 0 || !fs.existsSync(srtPath)) return json(res, 500, { error: "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code) });
