@@ -54,6 +54,7 @@ function transcribe(req, res) {
   catch { return json(res, 400, { error: "Send one MP3 file using multipart/form-data." }); }
 
   let inputPath = "", originalName = "", tooLarge = false, fileSeen = false, writeError = null;
+  let writePromise = Promise.resolve();
   bb.on("file", (field, stream, info) => {
     if (field !== "file" || fileSeen) { stream.resume(); return; }
     fileSeen = true;
@@ -62,11 +63,15 @@ function transcribe(req, res) {
     inputPath = path.join(UPLOADS, Date.now() + "-" + Math.random().toString(36).slice(2) + ".mp3");
     const out = fs.createWriteStream(inputPath);
     stream.on("limit", () => { tooLarge = true; });
+    writePromise = new Promise((resolve, reject) => {
+      out.on("finish", resolve);
+      out.on("error", reject);
+    });
     stream.pipe(out);
-    out.on("error", err => { writeError = err.message; });
   });
   bb.on("error", err => json(res, 400, { error: err.message }));
-  bb.on("finish", () => {
+  bb.on("finish", async () => {
+    try { await writePromise; } catch (err) { writeError = err.message; }
     if (!fileSeen) return json(res, 400, { error: "No MP3 file received." });
     if (tooLarge || writeError) {
       if (inputPath) fs.rmSync(inputPath, { force: true });
