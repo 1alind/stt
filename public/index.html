@@ -134,7 +134,7 @@ async function refresh(){
   document.getElementById("outputs").innerHTML=data.files.length?data.files.map(f=>
    '<article class="filecard"><div class="filehead"><div><div class="fname">'+esc(f.name)+'</div><div class="meta">'+formatSize(f.size)+' · '+new Date(f.modified).toLocaleString()+'</div></div><div class="filetools"><a class="download" href="'+f.url+'" download>Download SRT ↓</a><button class="delete" type="button" data-delete="'+encodeURIComponent(f.name)+'">Delete</button></div></div>'+
    (f.audioUrl?'<audio controls preload="none" src="'+f.audioUrl+'">Your browser does not support audio playback.</audio>':'')+
-   '<details open><summary>Transcript text</summary>'+parseSrt(f.text)+'</details></article>'
+   '<details><summary>Transcript text</summary>'+parseSrt(f.text)+'</details></article>'
   ).join(""):'<div class="empty">No SRT files yet.</div>';
   document.querySelectorAll("[data-delete]").forEach(button=>button.addEventListener("click",()=>deleteHistory(decodeURIComponent(button.dataset.delete),button)));
  }catch{}
