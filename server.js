@@ -24,6 +24,17 @@ let activeJob = false;
 
 for (const dir of [UPLOADS, OUTPUTS, AUDIO]) fs.mkdirSync(dir, { recursive: true });
 
+function saveDiscordWebhook(value) {
+  const webhook = String(value || "").trim();
+  let parsed;
+  try { parsed = new URL(webhook); } catch { throw new Error("Enter a valid Discord webhook URL."); }
+  if (parsed.protocol !== "https:" || !["discord.com", "discordapp.com"].includes(parsed.hostname) || !/^\\/api\\/webhooks\\/\\d+\\/[^/]+$/.test(parsed.pathname)) {
+    throw new Error("That does not look like a valid Discord webhook URL.");
+  }
+  fs.mkdirSync(path.dirname(WEBHOOK_FILE), { recursive: true });
+  fs.writeFileSync(WEBHOOK_FILE, webhook + "\\n", { mode: 0o600 });
+  try { fs.chmodSync(WEBHOOK_FILE, 0o600); } catch {}
+}
 function json(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   res.end(JSON.stringify(data));
@@ -276,6 +287,23 @@ function transcribe(req, res) {
 }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/api/settings/discord") {
+    let configured = false;
+    try { configured = !!fs.readFileSync(WEBHOOK_FILE, "utf8").trim(); } catch {}
+    return json(res, 200, { configured });
+  }
+  if (req.method === "POST" && url.pathname === "/api/settings/discord") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 8192) req.destroy(); });
+    req.on("end", () => {
+      try {
+        const data = JSON.parse(body || "{}");
+        saveDiscordWebhook(data.webhook);
+        json(res, 200, { ok: true, configured: true });
+      } catch (err) { json(res, 400, { error: err.message || "Could not save webhook." }); }
+    });
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/api/files") return json(res, 200, { files: listFiles() });
   if (req.method === "POST" && url.pathname === "/api/transcribe") return transcribe(req, res);
   if (req.method === "POST" && url.pathname === "/api/batch") return uploadBatch(req, res);
