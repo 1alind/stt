@@ -348,7 +348,7 @@ async function runHuggingFaceImport(task) {
   }
 }
 function startHuggingFaceImport(req, res) {
-  const task = { id: crypto.randomUUID(), status: "starting", total: 0, candidates: 0, processed: 0, downloaded: 0, queued: 0, skipped: [], failed: [], current: "", error: null };
+  const task = { id: crypto.randomUUID(), status: "starting", total: 0, candidates: 0, processed: 0, downloaded: 0, queued: 0, transcribed: 0, transcriptionFailed: 0, skipped: [], failed: [], current: "", error: null };
   imports.set(task.id, task);
   json(res, 202, { importId: task.id });
   runHuggingFaceImport(task);
