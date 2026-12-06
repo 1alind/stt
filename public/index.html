@@ -19,7 +19,7 @@ button{border:0;border-radius:10px;padding:11px 17px;font:inherit;font-weight:75
 .progress{height:7px;background:#2a323d;border-radius:9px;overflow:hidden;margin-top:14px;display:none}.bar{height:100%;width:0;background:var(--accent);transition:width .25s}.bar.indeterminate{width:35%;animation:move 1.15s ease-in-out infinite alternate}
 @keyframes move{from{transform:translateX(0)}to{transform:translateX(185%)}}
 .filecard{border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}.filehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.fname{font-size:14px;font-weight:700;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin-top:3px}
-.download{color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}audio{width:100%;height:40px;margin:12px 0 4px}
+.download{color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}.filetools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.delete{background:transparent;color:#ff8585;border:1px solid #75434a;padding:7px 10px;font-size:12px}audio{width:100%;height:40px;margin:12px 0 4px}
 details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summary{font-size:13px;font-weight:700;color:var(--accent);cursor:pointer}
 .cues{margin-top:10px;display:grid;gap:9px}.cue{display:grid;grid-template-columns:108px 1fr;gap:10px;font-size:13px}.cue time{color:var(--muted);font-variant-numeric:tabular-nums}.cue span{white-space:pre-wrap;overflow-wrap:anywhere}
 .empty{color:var(--muted);font-size:13px;padding:6px 0}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
@@ -53,15 +53,26 @@ function parseSrt(srt){
   return '<div class="cue"><time>'+esc(time)+'</time><span>'+esc(words)+'</span></div>';
  }).join("")+'</div>';
 }
+async function deleteHistory(name,button){
+ if(!confirm('Delete this transcript and its saved MP3 audio? This cannot be undone.'))return;
+ button.disabled=true;
+ try{
+  const r=await fetch('/api/files/'+encodeURIComponent(name),{method:'DELETE'});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||'Delete failed.');
+  await refresh();
+ }catch(e){alert(e.message||'Could not delete this history item.');button.disabled=false;}
+}
 async function refresh(){
  try{
   const r=await fetch("/api/files"),data=await r.json();
   document.getElementById("count").textContent=data.files.length?"("+data.files.length+")":"";
   document.getElementById("outputs").innerHTML=data.files.length?data.files.map(f=>
-   '<article class="filecard"><div class="filehead"><div><div class="fname">'+esc(f.name)+'</div><div class="meta">'+formatSize(f.size)+' · '+new Date(f.modified).toLocaleString()+'</div></div><a class="download" href="'+f.url+'" download>Download SRT ↓</a></div>'+
+   '<article class="filecard"><div class="filehead"><div><div class="fname">'+esc(f.name)+'</div><div class="meta">'+formatSize(f.size)+' · '+new Date(f.modified).toLocaleString()+'</div></div><div class="filetools"><a class="download" href="'+f.url+'" download>Download SRT ↓</a><button class="delete" type="button" data-delete="'+encodeURIComponent(f.name)+'">Delete</button></div></div>'+
    (f.audioUrl?'<audio controls preload="none" src="'+f.audioUrl+'">Your browser does not support audio playback.</audio>':'')+
    '<details open><summary>Transcript text</summary>'+parseSrt(f.text)+'</details></article>'
   ).join(""):'<div class="empty">No SRT files yet.</div>';
+  document.querySelectorAll("[data-delete]").forEach(button=>button.addEventListener("click",()=>deleteHistory(decodeURIComponent(button.dataset.delete),button)));
  }catch{}
 }
 function upload(file,index,total){
