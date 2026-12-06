@@ -39,9 +39,9 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
 let chosen=[];
-function safeBase(name){return name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").replace(/\\s+/g,"_").replace(/\\.mp3$/i,"").slice(0,100)||"audio";}
+function safeBase(name){return name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").replace(/\\s+/g,"_").replace(/\.mp3$/i,"").slice(0,100)||"audio";}
 picker.addEventListener("change",async()=>{
- const files=Array.from(picker.files||[]).filter(f=>/\\.mp3$/i.test(f.name));
+ const files=Array.from(picker.files||[]).filter(f=>/\.mp3$/i.test(f.name));
  if(!files.length){chosen=[];selected.textContent="No MP3 files selected";start.disabled=true;return;}
  selected.textContent="Checking existing transcripts...";
  start.disabled=true;
@@ -49,7 +49,7 @@ picker.addEventListener("change",async()=>{
   const response=await fetch("/api/files");
   if(!response.ok)throw new Error("Could not check history");
   const data=await response.json();
-  const existing=new Set(data.files.map(f=>f.name.replace(/\\.srt$/i,"").toLowerCase()));
+  const existing=new Set(data.files.map(f=>f.name.replace(/\.srt$/i,"").toLowerCase()));
   const seen=new Set(),duplicates=[],fresh=[];
   for(const file of files){
    const key=safeBase(file.name).toLowerCase();
