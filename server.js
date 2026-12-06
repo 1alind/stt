@@ -18,6 +18,8 @@ const PORT = Number(process.env.STT_PORT || 8787);
 const THREADS = String(process.env.STT_THREADS || 2);
 const MAX_FILE = 1024 * 1024 * 1024;
 const jobs = new Map();
+const queue = [];
+let activeJob = false;
 
 for (const dir of [UPLOADS, OUTPUTS, AUDIO]) fs.mkdirSync(dir, { recursive: true });
 
@@ -95,13 +97,28 @@ function serveAudio(req, res, name) {
   res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": size, "Accept-Ranges": "bytes" });
   fs.createReadStream(file).pipe(res);
 }
+function finishQueueItem() {
+  activeJob = false;
+  pumpQueue();
+}
+function pumpQueue() {
+  if (activeJob || !queue.length) return;
+  activeJob = true;
+  const item = queue.shift();
+  item.job.status = "processing";
+  startJob(item.job, item.audioPath, item.outputBase);
+}
+function enqueueJob(job, audioPath, outputBase) {
+  queue.push({ job, audioPath, outputBase });
+  pumpQueue();
+}
 function startJob(job, audioPath, outputBase) {
   const args = ["-m", MODEL, "-f", audioPath, "-osrt", "-of", outputBase, "-l", "en", "-t", THREADS, "-pp"];
   let stderr = "";
   let settled = false;
   let child;
   try { child = spawn(WHISPER, args, { stdio: ["ignore", "ignore", "pipe"] }); }
-  catch (err) { job.status = "error"; job.error = "Could not start whisper-cli: " + err.message; return; }
+  catch (err) { job.status = "error"; job.error = "Could not start whisper-cli: " + err.message; finishQueueItem(); return; }
   child.stderr.on("data", chunk => {
     stderr = (stderr + chunk.toString()).slice(-12000);
     const matches = [...stderr.matchAll(/progress\s*=\s*(\d{1,3})%/gi)];
@@ -110,7 +127,7 @@ function startJob(job, audioPath, outputBase) {
   child.on("error", err => {
     if (settled) return;
     settled = true; job.status = "error"; job.error = "Could not start whisper-cli: " + err.message;
-    fs.rmSync(audioPath, { force: true });
+    fs.rmSync(audioPath, { force: true }); finishQueueItem();
   });
   child.on("close", code => {
     if (settled) return;
@@ -118,13 +135,73 @@ function startJob(job, audioPath, outputBase) {
     const srtPath = outputBase + ".srt";
     if (code !== 0 || !fs.existsSync(srtPath)) {
       job.status = "error"; job.error = "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code);
-      fs.rmSync(audioPath, { force: true }); return;
+      fs.rmSync(audioPath, { force: true }); finishQueueItem(); return;
     }
     job.progress = 100; job.status = "done"; job.file = path.basename(srtPath);
     job.url = "/download/" + encodeURIComponent(job.file);
     job.audioUrl = "/audio/" + encodeURIComponent(path.basename(audioPath));
     job.text = fs.readFileSync(srtPath, "utf8");
+    finishQueueItem();
   });
+}
+function uploadBatch(req, res) {
+  let bb;
+  try { bb = Busboy({ headers: req.headers, limits: { files: 15, fileSize: MAX_FILE } }); }
+  catch { return json(res, 400, { error: "Send up to 15 MP3 files using multipart/form-data." }); }
+  const pending = [], accepted = [], skipped = [], rejected = [], reserved = new Set();
+  let fileCount = 0, tooMany = false;
+  bb.on("file", (field, stream, info) => {
+    fileCount++;
+    const originalName = info.filename || "audio.mp3";
+    if (field !== "files" && field !== "file") { stream.resume(); return; }
+    if (!/\.mp3$/i.test(originalName)) { rejected.push({ name: originalName, reason: "Only MP3 files are supported." }); stream.resume(); return; }
+    const base = safeName(originalName), key = base.toLowerCase();
+    const srtExists = fs.readdirSync(OUTPUTS).some(n => n.toLowerCase() === (base + ".srt").toLowerCase());
+    const audioExists = fs.readdirSync(AUDIO).some(n => n.toLowerCase() === (base + ".mp3").toLowerCase());
+    if (srtExists || audioExists || reserved.has(key)) {
+      skipped.push({ name: originalName, reason: srtExists ? "Transcript already exists." : "Already uploaded or duplicated in this batch." });
+      stream.resume(); return;
+    }
+    reserved.add(key);
+    const tempPath = path.join(UPLOADS, Date.now() + "-" + crypto.randomBytes(6).toString("hex") + ".mp3");
+    const out = fs.createWriteStream(tempPath);
+    const entry = { originalName, base, tempPath, tooLarge: false, error: null };
+    stream.on("limit", () => { entry.tooLarge = true; });
+    out.on("error", err => { entry.error = err.message; });
+    const done = new Promise(resolve => out.on("close", resolve));
+    stream.pipe(out);
+    pending.push(done.then(() => accepted.push(entry)));
+  });
+  bb.on("filesLimit", () => { tooMany = true; });
+  bb.on("error", err => { if (!res.headersSent) json(res, 400, { error: err.message }); });
+  bb.on("finish", async () => {
+    await Promise.all(pending);
+    if (res.headersSent) return;
+    if (tooMany) {
+      for (const item of accepted) fs.rmSync(item.tempPath, { force: true });
+      return json(res, 413, { error: "Maximum 15 MP3 files per batch." });
+    }
+    if (!fileCount) return json(res, 400, { error: "No files received." });
+    const queued = [];
+    for (const item of accepted) {
+      if (item.tooLarge || item.error || !fs.existsSync(item.tempPath)) {
+        fs.rmSync(item.tempPath, { force: true });
+        rejected.push({ name: item.originalName, reason: item.tooLarge ? "File exceeds the 1 GB limit." : item.error || "Upload failed." });
+        continue;
+      }
+      const audioPath = path.join(AUDIO, item.base + ".mp3");
+      const outputBase = path.join(OUTPUTS, item.base);
+      try { fs.renameSync(item.tempPath, audioPath); }
+      catch (err) { fs.rmSync(item.tempPath, { force: true }); rejected.push({ name: item.originalName, reason: err.message }); continue; }
+      const job = { id: crypto.randomUUID(), name: item.base, originalName: item.originalName, status: "queued", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "" };
+      jobs.set(job.id, job);
+      queued.push({ id: job.id, name: item.originalName, status: "queued" });
+      queue.push({ job, audioPath, outputBase });
+    }
+    pumpQueue();
+    json(res, 202, { queued, skipped, rejected, queueLength: queue.length + (activeJob ? 1 : 0) });
+  });
+  req.pipe(bb);
 }
 function transcribe(req, res) {
   let bb;
@@ -158,7 +235,7 @@ function transcribe(req, res) {
     try { fs.renameSync(inputPath, audioPath); }
     catch (err) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "Could not keep uploaded audio for playback: " + err.message }); }
     const job = { id: crypto.randomUUID(), name: base, status: "processing", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "" };
-    jobs.set(job.id, job); json(res, 202, { jobId: job.id }); startJob(job, audioPath, outputBase);
+    jobs.set(job.id, job); json(res, 202, { jobId: job.id }); enqueueJob(job, audioPath, outputBase);
   });
   req.pipe(bb);
 }
@@ -166,6 +243,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && url.pathname === "/api/files") return json(res, 200, { files: listFiles() });
   if (req.method === "POST" && url.pathname === "/api/transcribe") return transcribe(req, res);
+  if (req.method === "POST" && url.pathname === "/api/batch") return uploadBatch(req, res);
   if (req.method === "DELETE" && url.pathname.startsWith("/api/files/")) return deleteHistory(url.pathname.slice("/api/files/".length), res);
   if (req.method === "GET" && url.pathname.startsWith("/api/jobs/")) {
     const job = jobs.get(url.pathname.slice("/api/jobs/".length));
