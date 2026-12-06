@@ -13,7 +13,7 @@ const UPLOADS = path.join(DATA, "uploads");
 const OUTPUTS = path.join(DATA, "srt");
 const AUDIO = path.join(DATA, "audio");
 const WHISPER = process.env.WHISPER_BIN || path.join(os.homedir(), "stt", "whisper.cpp", "build", "bin", "whisper-cli");
-const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisper.cpp", "models", "ggml-medium.en.bin");
+const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisper.cpp", "models", "ggml-small.en.bin");
 const PORT = Number(process.env.STT_PORT || 8787);
 const THREADS = String(process.env.STT_THREADS || 2);
 const MAX_FILE = 1024 * 1024 * 1024;
@@ -153,7 +153,7 @@ function transcribe(req, res) {
     }
     if (!inputPath || !fs.existsSync(inputPath)) return json(res, 400, { error: "The uploaded file could not be saved." });
     if (!fs.existsSync(WHISPER)) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "whisper-cli not found. Run install.sh first." }); }
-    if (!fs.existsSync(MODEL)) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "English medium model not found. Run bash install.sh first." }); }
+    if (!fs.existsSync(MODEL)) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "English small model not found. Run bash install.sh first." }); }
     const base = uniqueBase(originalName), audioPath = path.join(AUDIO, base + ".mp3"), outputBase = path.join(OUTPUTS, base);
     try { fs.renameSync(inputPath, audioPath); }
     catch (err) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "Could not keep uploaded audio for playback: " + err.message }); }
@@ -193,6 +193,6 @@ server.listen(PORT, "0.0.0.0", () => {
   for (const [name, entries] of Object.entries(os.networkInterfaces())) {
     for (const item of entries || []) if (item.family === "IPv4" && !item.internal) console.log("  Wi-Fi/LAN:  http://" + item.address + ":" + PORT);
   }
-  console.log("\nModel: Whisper medium.en | CPU threads: " + THREADS);
+  console.log("\nModel: Whisper small.en | CPU threads: " + THREADS);
   console.log("Keep Termux open while transcribing. Press Ctrl+C to stop.\n");
 });
