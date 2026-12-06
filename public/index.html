@@ -36,6 +36,10 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <section class="panel"><h2>Import from Hugging Face</h2>
 <p class="settings-note" style="margin:0 0 13px">Automatically download every MP3 from nobies/myaudio/original_audio and add it to the transcription queue. Existing files are skipped.</p>
 <div class="actions" style="margin-top:0"><span class="settings-status" id="hfStatus">Ready to import all MP3 files.</span><button id="hfImport" type="button">Import all MP3s</button></div></section>
+<section class="panel"><h2>Hugging Face uploads</h2>
+<div class="settings-row"><input id="hfToken" type="password" placeholder="Paste Hugging Face write-access token" autocomplete="off" spellcheck="false"><button id="saveHfToken" type="button">Save</button></div>
+<div class="settings-note">After each transcription, the SRT is uploaded to nobies/myaudio/original_audio/ beside its MP3. The token is stored privately on this phone, never in GitHub or the browser.</div>
+<div class="settings-status" id="hfTokenStatus">Checking saved token…</div></section>
 <section class="panel"><h2>Discord notifications</h2>
 <div class="settings-row"><input id="discordWebhook" type="password" placeholder="Paste Discord webhook URL" autocomplete="off" spellcheck="false"><button id="saveWebhook" type="button">Save</button></div>
 <div class="settings-note">Saved privately on this phone. Used to notify you when a batch finishes.</div>
@@ -46,6 +50,7 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
 const webhookInput=document.getElementById("discordWebhook"),saveWebhookButton=document.getElementById("saveWebhook"),webhookStatus=document.getElementById("webhookStatus");
+const hfTokenInput=document.getElementById("hfToken"),saveHfTokenButton=document.getElementById("saveHfToken"),hfTokenStatus=document.getElementById("hfTokenStatus");
 const hfImportButton=document.getElementById("hfImport"),hfStatus=document.getElementById("hfStatus");
 let hfImporting=false;
 async function runHuggingFaceImport(){
@@ -74,6 +79,25 @@ async function runHuggingFaceImport(){
 hfImportButton.addEventListener("click",()=>{
  if(confirm("Download every MP3 in nobies/myaudio/original_audio and queue all new files for transcription?"))runHuggingFaceImport();
 });
+async function loadHfTokenStatus(){
+ try{
+  const r=await fetch("/api/settings/huggingface"),data=await r.json();
+  hfTokenStatus.textContent=data.configured?"Hugging Face write token is saved on this phone.":"No Hugging Face token saved. SRT files will stay local until you add one.";
+ }catch{hfTokenStatus.textContent="Could not check Hugging Face settings.";}
+}
+saveHfTokenButton.addEventListener("click",async()=>{
+ const token=hfTokenInput.value.trim();
+ if(!token){hfTokenStatus.textContent="Paste a Hugging Face write token first.";return;}
+ saveHfTokenButton.disabled=true;hfTokenStatus.textContent="Saving…";
+ try{
+  const r=await fetch("/api/settings/huggingface",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token})});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||"Could not save token.");
+  hfTokenInput.value="";hfTokenStatus.textContent="Hugging Face token saved securely on this phone.";
+ }catch(e){hfTokenStatus.textContent=e.message||"Could not save token.";}
+ finally{saveHfTokenButton.disabled=false;}
+});
+loadHfTokenStatus();
 async function loadWebhookStatus(){
  try{
   const r=await fetch("/api/settings/discord"),data=await r.json();
