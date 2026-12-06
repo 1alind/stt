@@ -57,15 +57,9 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 
 ## Discord notifications
 
-To enable batch-completion notifications, save your Discord webhook URL locally on the phone (never commit it to GitHub):
+Open the website, paste your Discord webhook URL into **Discord notifications**, and press **Save**. The server stores it privately on the phone at `~/.config/stt/discord-webhook` with owner-only file permissions. It is not sent to GitHub or displayed again in the website. Batch completion notifications include successful, skipped, and failed counts.
 
-~~~sh
-mkdir -p ~/.config/stt
-nano ~/.config/stt/discord-webhook
-chmod 600 ~/.config/stt/discord-webhook
-~~~
-
-Paste only the webhook URL into that file, save it, and restart the server. The webhook is read from `~/.config/stt/discord-webhook` and is not stored in this repository.
+The app has no login, so use it only on a trusted private network. Anyone with access to the local website can change its webhook setting.
 
 ## Configuration
 
