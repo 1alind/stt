@@ -51,6 +51,20 @@ function listFiles() {
     };
   }).sort((a, b) => b.modified.localeCompare(a.modified));
 }
+function deleteHistory(name, res) {
+  const decoded = path.basename(decodeURIComponent(name));
+  if (!decoded.toLowerCase().endsWith(".srt") || decoded !== name) return json(res, 400, { error: "Invalid transcript name." });
+  const srtPath = path.join(OUTPUTS, decoded);
+  if (!fs.existsSync(srtPath)) return json(res, 404, { error: "Transcript not found." });
+  const audioPath = path.join(AUDIO, decoded.slice(0, -4) + ".mp3");
+  try {
+    fs.rmSync(srtPath, { force: true });
+    fs.rmSync(audioPath, { force: true });
+    json(res, 200, { ok: true });
+  } catch (err) {
+    json(res, 500, { error: "Could not delete history: " + err.message });
+  }
+}
 function sendStatic(req, res) {
   const pathname = new URL(req.url, "http://localhost").pathname;
   const file = pathname === "/" ? "index.html" : pathname.slice(1);
@@ -75,12 +89,7 @@ function serveAudio(req, res, name) {
     const start = match[1] ? Number(match[1]) : 0;
     const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
     if (start > end || start >= size) { res.writeHead(416, { "Content-Range": "bytes */" + size }); return res.end(); }
-    res.writeHead(206, {
-      "Content-Type": "audio/mpeg",
-      "Accept-Ranges": "bytes",
-      "Content-Range": "bytes " + start + "-" + end + "/" + size,
-      "Content-Length": end - start + 1
-    });
+    res.writeHead(206, { "Content-Type": "audio/mpeg", "Accept-Ranges": "bytes", "Content-Range": "bytes " + start + "-" + end + "/" + size, "Content-Length": end - start + 1 });
     return fs.createReadStream(file, { start, end }).pipe(res);
   }
   res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": size, "Accept-Ranges": "bytes" });
@@ -91,24 +100,16 @@ function startJob(job, audioPath, outputBase) {
   let stderr = "";
   let settled = false;
   let child;
-  try {
-    child = spawn(WHISPER, args, { stdio: ["ignore", "ignore", "pipe"] });
-  } catch (err) {
-    job.status = "error";
-    job.error = "Could not start whisper-cli: " + err.message;
-    return;
-  }
+  try { child = spawn(WHISPER, args, { stdio: ["ignore", "ignore", "pipe"] }); }
+  catch (err) { job.status = "error"; job.error = "Could not start whisper-cli: " + err.message; return; }
   child.stderr.on("data", chunk => {
-    const part = chunk.toString();
-    stderr = (stderr + part).slice(-12000);
+    stderr = (stderr + chunk.toString()).slice(-12000);
     const matches = [...stderr.matchAll(/progress\s*=\s*(\d{1,3})%/gi)];
     if (matches.length) job.progress = Math.max(job.progress, Math.min(99, Number(matches[matches.length - 1][1])));
   });
   child.on("error", err => {
     if (settled) return;
-    settled = true;
-    job.status = "error";
-    job.error = "Could not start whisper-cli: " + err.message;
+    settled = true; job.status = "error"; job.error = "Could not start whisper-cli: " + err.message;
     fs.rmSync(audioPath, { force: true });
   });
   child.on("close", code => {
@@ -116,14 +117,10 @@ function startJob(job, audioPath, outputBase) {
     settled = true;
     const srtPath = outputBase + ".srt";
     if (code !== 0 || !fs.existsSync(srtPath)) {
-      job.status = "error";
-      job.error = "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code);
-      fs.rmSync(audioPath, { force: true });
-      return;
+      job.status = "error"; job.error = "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code);
+      fs.rmSync(audioPath, { force: true }); return;
     }
-    job.progress = 100;
-    job.status = "done";
-    job.file = path.basename(srtPath);
+    job.progress = 100; job.status = "done"; job.file = path.basename(srtPath);
     job.url = "/download/" + encodeURIComponent(job.file);
     job.audioUrl = "/audio/" + encodeURIComponent(path.basename(audioPath));
     job.text = fs.readFileSync(srtPath, "utf8");
@@ -133,21 +130,16 @@ function transcribe(req, res) {
   let bb;
   try { bb = Busboy({ headers: req.headers, limits: { files: 1, fileSize: MAX_FILE } }); }
   catch { return json(res, 400, { error: "Send one MP3 file using multipart/form-data." }); }
-
   let inputPath = "", originalName = "", tooLarge = false, fileSeen = false, writeError = null;
   let writePromise = Promise.resolve();
   bb.on("file", (field, stream, info) => {
     if (field !== "file" || fileSeen) { stream.resume(); return; }
-    fileSeen = true;
-    originalName = info.filename || "audio.mp3";
+    fileSeen = true; originalName = info.filename || "audio.mp3";
     if (!/\.mp3$/i.test(originalName)) { writeError = "Only MP3 files are supported."; stream.resume(); return; }
     inputPath = path.join(UPLOADS, Date.now() + "-" + Math.random().toString(36).slice(2) + ".mp3");
     const out = fs.createWriteStream(inputPath);
     stream.on("limit", () => { tooLarge = true; });
-    writePromise = new Promise(resolve => {
-      out.on("finish", resolve);
-      out.on("error", err => { writeError = err.message; resolve(); });
-    });
+    writePromise = new Promise(resolve => { out.on("finish", resolve); out.on("error", err => { writeError = err.message; resolve(); }); });
     stream.pipe(out);
   });
   bb.on("error", err => { if (!res.headersSent) json(res, 400, { error: err.message }); });
@@ -160,35 +152,21 @@ function transcribe(req, res) {
       return json(res, tooLarge ? 413 : 400, { error: tooLarge ? "File exceeds the 1 GB upload limit." : writeError });
     }
     if (!inputPath || !fs.existsSync(inputPath)) return json(res, 400, { error: "The uploaded file could not be saved." });
-    if (!fs.existsSync(WHISPER)) {
-      fs.rmSync(inputPath, { force: true });
-      return json(res, 500, { error: "whisper-cli not found. Run install.sh first." });
-    }
-    if (!fs.existsSync(MODEL)) {
-      fs.rmSync(inputPath, { force: true });
-      return json(res, 500, { error: "English medium model not found. Run bash install.sh first." });
-    }
-
-    const base = uniqueBase(originalName);
-    const audioPath = path.join(AUDIO, base + ".mp3");
-    const outputBase = path.join(OUTPUTS, base);
+    if (!fs.existsSync(WHISPER)) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "whisper-cli not found. Run install.sh first." }); }
+    if (!fs.existsSync(MODEL)) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "English medium model not found. Run bash install.sh first." }); }
+    const base = uniqueBase(originalName), audioPath = path.join(AUDIO, base + ".mp3"), outputBase = path.join(OUTPUTS, base);
     try { fs.renameSync(inputPath, audioPath); }
-    catch (err) {
-      fs.rmSync(inputPath, { force: true });
-      return json(res, 500, { error: "Could not keep uploaded audio for playback: " + err.message });
-    }
+    catch (err) { fs.rmSync(inputPath, { force: true }); return json(res, 500, { error: "Could not keep uploaded audio for playback: " + err.message }); }
     const job = { id: crypto.randomUUID(), name: base, status: "processing", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "" };
-    jobs.set(job.id, job);
-    json(res, 202, { jobId: job.id });
-    startJob(job, audioPath, outputBase);
+    jobs.set(job.id, job); json(res, 202, { jobId: job.id }); startJob(job, audioPath, outputBase);
   });
   req.pipe(bb);
 }
-
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && url.pathname === "/api/files") return json(res, 200, { files: listFiles() });
   if (req.method === "POST" && url.pathname === "/api/transcribe") return transcribe(req, res);
+  if (req.method === "DELETE" && url.pathname.startsWith("/api/files/")) return deleteHistory(url.pathname.slice("/api/files/".length), res);
   if (req.method === "GET" && url.pathname.startsWith("/api/jobs/")) {
     const job = jobs.get(url.pathname.slice("/api/jobs/".length));
     if (!job) return json(res, 404, { error: "Job not found." });
@@ -209,7 +187,6 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET") return sendStatic(req, res);
   res.writeHead(405); res.end("Method not allowed");
 });
-
 server.listen(PORT, "0.0.0.0", () => {
   console.log("\nSTT is running:");
   console.log("  This device: http://127.0.0.1:" + PORT);
