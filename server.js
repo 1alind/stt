@@ -28,11 +28,11 @@ function saveDiscordWebhook(value) {
   const webhook = String(value || "").trim();
   let parsed;
   try { parsed = new URL(webhook); } catch { throw new Error("Enter a valid Discord webhook URL."); }
-  if (parsed.protocol !== "https:" || !["discord.com", "discordapp.com"].includes(parsed.hostname) || !/^\\/api\\/webhooks\\/\\d+\\/[^/]+$/.test(parsed.pathname)) {
+  if (parsed.protocol !== "https:" || !["discord.com", "discordapp.com"].includes(parsed.hostname) || !/^\/api\/webhooks\/\d+\/[^/]+$/.test(parsed.pathname)) {
     throw new Error("That does not look like a valid Discord webhook URL.");
   }
   fs.mkdirSync(path.dirname(WEBHOOK_FILE), { recursive: true });
-  fs.writeFileSync(WEBHOOK_FILE, webhook + "\\n", { mode: 0o600 });
+  fs.writeFileSync(WEBHOOK_FILE, webhook + "\n", { mode: 0o600 });
   try { fs.chmodSync(WEBHOOK_FILE, 0o600); } catch {}
 }
 function json(res, status, data) {
