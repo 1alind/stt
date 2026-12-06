@@ -4,6 +4,8 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const { pipeline } = require("stream/promises");
+const { Readable, Transform } = require("stream");
 const Busboy = require("busboy");
 
 const ROOT = __dirname;
@@ -19,6 +21,7 @@ const THREADS = String(process.env.STT_THREADS || 2);
 const WEBHOOK_FILE = path.join(os.homedir(), ".config", "stt", "discord-webhook");
 const MAX_FILE = 1024 * 1024 * 1024;
 const jobs = new Map();
+const imports = new Map();
 const queue = [];
 let activeJob = false;
 
@@ -249,6 +252,102 @@ function uploadBatch(req, res) {
   });
   req.pipe(bb);
 }
+async function listHuggingFaceAudio() {
+  let next = "https://huggingface.co/api/datasets/nobies/myaudio/tree/main/original_audio?recursive=true&expand=false&limit=1000";
+  const files = [];
+  const seen = new Set();
+  while (next) {
+    if (seen.has(next)) throw new Error("Hugging Face returned a repeated pagination link.");
+    seen.add(next);
+    const response = await fetch(next, { headers: { "User-Agent": "STT-Termux/1.0" } });
+    if (!response.ok) throw new Error("Hugging Face file listing failed: HTTP " + response.status);
+    const entries = await response.json();
+    if (!Array.isArray(entries)) throw new Error("Unexpected Hugging Face file listing response.");
+    for (const entry of entries) {
+      if (entry.type === "file" && /\\.mp3$/i.test(entry.path || "")) files.push(entry);
+    }
+    const link = response.headers.get("link") || "";
+    const match = link.match(/<([^>]+)>;\\s*rel="next"/i);
+    next = match ? new URL(match[1], next).href : "";
+  }
+  return files;
+}
+async function downloadHuggingFaceFile(entry, destination) {
+  const url = "https://huggingface.co/datasets/nobies/myaudio/resolve/main/" + entry.path.split("/").map(encodeURIComponent).join("/") + "?download=true";
+  const response = await fetch(url, { redirect: "follow", headers: { "User-Agent": "STT-Termux/1.0" } });
+  if (!response.ok || !response.body) throw new Error("Download failed: HTTP " + response.status);
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (declared > MAX_FILE) { await response.body.cancel(); throw new Error("File exceeds the 1 GB limit."); }
+  let received = 0;
+  const limiter = new Transform({
+    transform(chunk, encoding, callback) {
+      received += chunk.length;
+      if (received > MAX_FILE) callback(new Error("File exceeds the 1 GB limit."));
+      else callback(null, chunk);
+    }
+  });
+  await pipeline(Readable.fromWeb(response.body), limiter, fs.createWriteStream(destination));
+  if (!received) throw new Error("Downloaded file is empty.");
+}
+async function runHuggingFaceImport(task) {
+  task.status = "listing";
+  try {
+    const remoteFiles = await listHuggingFaceAudio();
+    task.total = remoteFiles.length;
+    const candidates = [], reserved = new Set();
+    for (const entry of remoteFiles) {
+      const originalName = path.basename(entry.path);
+      const base = safeName(originalName), key = base.toLowerCase();
+      const srtExists = fs.existsSync(path.join(OUTPUTS, base + ".srt"));
+      const audioExists = fs.existsSync(path.join(AUDIO, base + ".mp3"));
+      if (srtExists || audioExists || reserved.has(key)) {
+        task.skipped.push({ name: originalName, reason: srtExists ? "Transcript already exists." : "Audio already exists or duplicate filename." });
+        continue;
+      }
+      reserved.add(key);
+      candidates.push({ entry, originalName, base });
+    }
+    task.candidates = candidates.length;
+    const queuedItems = [], batch = { total: 0, done: 0, failed: 0, failedNames: [], skipped: task.skipped, rejected: [] };
+    for (let i = 0; i < candidates.length; i++) {
+      const item = candidates[i];
+      task.current = item.originalName;
+      task.status = "downloading";
+      const tempPath = path.join(UPLOADS, "hf-" + crypto.randomBytes(10).toString("hex") + ".mp3");
+      try {
+        await downloadHuggingFaceFile(item.entry, tempPath);
+        const audioPath = path.join(AUDIO, item.base + ".mp3");
+        fs.renameSync(tempPath, audioPath);
+        const outputBase = path.join(OUTPUTS, item.base);
+        const job = { id: crypto.randomUUID(), name: item.base, originalName: item.originalName, status: "queued", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "", batch };
+        jobs.set(job.id, job);
+        queuedItems.push({ job, audioPath, outputBase });
+        task.downloaded++;
+      } catch (err) {
+        fs.rmSync(tempPath, { force: true });
+        task.failed.push({ name: item.originalName, reason: err.message });
+        batch.rejected.push({ name: item.originalName, reason: err.message });
+      }
+      task.processed = i + 1;
+    }
+    batch.total = queuedItems.length;
+    task.queued = queuedItems.length;
+    for (const item of queuedItems) queue.push(item);
+    task.status = queuedItems.length ? "queued" : "completed";
+    task.current = "";
+    pumpQueue();
+    if (!batch.total) notifyDiscord(batch);
+  } catch (err) {
+    task.status = "error";
+    task.error = err.message || "Hugging Face import failed.";
+  }
+}
+function startHuggingFaceImport(req, res) {
+  const task = { id: crypto.randomUUID(), status: "starting", total: 0, candidates: 0, processed: 0, downloaded: 0, queued: 0, skipped: [], failed: [], current: "", error: null };
+  imports.set(task.id, task);
+  json(res, 202, { importId: task.id });
+  runHuggingFaceImport(task);
+}
 function transcribe(req, res) {
   let bb;
   try { bb = Busboy({ headers: req.headers, limits: { files: 1, fileSize: MAX_FILE } }); }
@@ -303,6 +402,12 @@ const server = http.createServer((req, res) => {
       } catch (err) { json(res, 400, { error: err.message || "Could not save webhook." }); }
     });
     return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/import/huggingface") return startHuggingFaceImport(req, res);
+  if (req.method === "GET" && url.pathname.startsWith("/api/import/huggingface/")) {
+    const task = imports.get(url.pathname.slice("/api/import/huggingface/".length));
+    if (!task) return json(res, 404, { error: "Import not found." });
+    return json(res, 200, task);
   }
   if (req.method === "GET" && url.pathname === "/api/files") return json(res, 200, { files: listFiles() });
   if (req.method === "POST" && url.pathname === "/api/transcribe") return transcribe(req, res);
