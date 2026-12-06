@@ -140,6 +140,11 @@ function finishBatchJob(job, ok) {
   if (!batch) return;
   if (ok) batch.done++;
   else { batch.failed++; batch.failedNames.push(job.originalName || job.name); }
+  if (batch.task) {
+    batch.task.transcribed = batch.done;
+    batch.task.transcriptionFailed = batch.failed;
+    if (batch.done + batch.failed === batch.total) batch.task.status = "completed";
+  }
   if (batch.done + batch.failed === batch.total) notifyDiscord(batch);
 }
 function finishQueueItem(job, ok) {
@@ -308,7 +313,7 @@ async function runHuggingFaceImport(task) {
       candidates.push({ entry, originalName, base });
     }
     task.candidates = candidates.length;
-    const queuedItems = [], batch = { total: 0, done: 0, failed: 0, failedNames: [], skipped: task.skipped, rejected: [] };
+    const queuedItems = [], batch = { total: 0, done: 0, failed: 0, failedNames: [], skipped: task.skipped, rejected: [], task };
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
       task.current = item.originalName;
