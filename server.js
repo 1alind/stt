@@ -43,7 +43,7 @@ function saveHuggingFaceToken(value) {
   const token = String(value || "").trim();
   if (!/^hf_[A-Za-z0-9]{20,}$/.test(token)) throw new Error("Enter a valid Hugging Face access token.");
   fs.mkdirSync(path.dirname(HF_TOKEN_FILE), { recursive: true });
-  fs.writeFileSync(HF_TOKEN_FILE, token + "\\n", { mode: 0o600 });
+  fs.writeFileSync(HF_TOKEN_FILE, token + "\n", { mode: 0o600 });
   try { fs.chmodSync(HF_TOKEN_FILE, 0o600); } catch {}
 }
 async function uploadSrtToHuggingFace(srtPath, filename) {
