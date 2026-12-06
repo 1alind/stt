@@ -19,6 +19,7 @@ const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisp
 const PORT = Number(process.env.STT_PORT || 8787);
 const THREADS = String(process.env.STT_THREADS || 2);
 const WEBHOOK_FILE = path.join(os.homedir(), ".config", "stt", "discord-webhook");
+const HF_TOKEN_FILE = path.join(os.homedir(), ".config", "stt", "huggingface-token");
 const MAX_FILE = 1024 * 1024 * 1024;
 const jobs = new Map();
 const imports = new Map();
@@ -37,6 +38,34 @@ function saveDiscordWebhook(value) {
   fs.mkdirSync(path.dirname(WEBHOOK_FILE), { recursive: true });
   fs.writeFileSync(WEBHOOK_FILE, webhook + "\n", { mode: 0o600 });
   try { fs.chmodSync(WEBHOOK_FILE, 0o600); } catch {}
+}
+function saveHuggingFaceToken(value) {
+  const token = String(value || "").trim();
+  if (!/^hf_[A-Za-z0-9]{20,}$/.test(token)) throw new Error("Enter a valid Hugging Face access token.");
+  fs.mkdirSync(path.dirname(HF_TOKEN_FILE), { recursive: true });
+  fs.writeFileSync(HF_TOKEN_FILE, token + "\\n", { mode: 0o600 });
+  try { fs.chmodSync(HF_TOKEN_FILE, 0o600); } catch {}
+}
+async function uploadSrtToHuggingFace(srtPath, filename) {
+  let token = "";
+  try { token = fs.readFileSync(HF_TOKEN_FILE, "utf8").trim(); } catch {}
+  if (!token) return "not configured";
+  const safeFile = path.basename(filename);
+  const url = "https://huggingface.co/api/datasets/nobies/myaudio/upload/main/original_audio/" + encodeURIComponent(safeFile);
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/octet-stream",
+      "X-Repo-Commit-Message": "Add transcript " + safeFile
+    },
+    body: fs.readFileSync(srtPath)
+  });
+  if (!response.ok) {
+    const detail = (await response.text()).slice(0, 500);
+    throw new Error("Hugging Face upload failed: HTTP " + response.status + (detail ? " · " + detail : ""));
+  }
+  return "uploaded";
 }
 function json(res, status, data) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -120,7 +149,7 @@ async function notifyDiscordFile(job, ok) {
     ok ? "✅ **Transcription completed**" : "❌ **Transcription failed**",
     "**File:** " + (job.originalName || job.name || "Unknown"),
     ok ? "**SRT:** " + (job.file || "Created") : "**Error:** " + String(job.error || "Unknown error").slice(0, 700)
-  ].join("\n");
+  ].filter(Boolean).join("\n");
   try {
     const response = await fetch(webhook, {
       method: "POST",
@@ -200,7 +229,7 @@ function startJob(job, audioPath, outputBase) {
     settled = true; job.status = "error"; job.error = "Could not start whisper-cli: " + err.message;
     fs.rmSync(audioPath, { force: true }); finishQueueItem(job, false);
   });
-  child.on("close", code => {
+  child.on("close", async code => {
     if (settled) return;
     settled = true;
     const srtPath = outputBase + ".srt";
@@ -208,10 +237,15 @@ function startJob(job, audioPath, outputBase) {
       job.status = "error"; job.error = "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code);
       fs.rmSync(audioPath, { force: true }); finishQueueItem(job, false); return;
     }
-    job.progress = 100; job.status = "done"; job.file = path.basename(srtPath);
+    job.progress = 100;
+    job.file = path.basename(srtPath);
     job.url = "/download/" + encodeURIComponent(job.file);
     job.audioUrl = "/audio/" + encodeURIComponent(path.basename(audioPath));
     job.text = fs.readFileSync(srtPath, "utf8");
+    job.hfUpload = "uploading…";
+    try { job.hfUpload = await uploadSrtToHuggingFace(srtPath, job.file); }
+    catch (err) { job.hfUpload = "failed: " + String(err.message || err).slice(0, 400); console.error(job.hfUpload); }
+    job.status = "done";
     finishQueueItem(job, true);
   });
 }
@@ -411,6 +445,23 @@ function transcribe(req, res) {
 }
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/api/settings/huggingface") {
+    let configured = false;
+    try { configured = !!fs.readFileSync(HF_TOKEN_FILE, "utf8").trim(); } catch {}
+    return json(res, 200, { configured });
+  }
+  if (req.method === "POST" && url.pathname === "/api/settings/huggingface") {
+    let body = "";
+    req.on("data", chunk => { body += chunk; if (body.length > 8192) req.destroy(); });
+    req.on("end", () => {
+      try {
+        const data = JSON.parse(body || "{}");
+        saveHuggingFaceToken(data.token);
+        json(res, 200, { ok: true, configured: true });
+      } catch (err) { json(res, 400, { error: err.message || "Could not save Hugging Face token." }); }
+    });
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/api/settings/discord") {
     let configured = false;
     try { configured = !!fs.readFileSync(WEBHOOK_FILE, "utf8").trim(); } catch {}
