@@ -148,7 +148,8 @@ async function notifyDiscordFile(job, ok) {
   const content = [
     ok ? "✅ **Transcription completed**" : "❌ **Transcription failed**",
     "**File:** " + (job.originalName || job.name || "Unknown"),
-    ok ? "**SRT:** " + (job.file || "Created") : "**Error:** " + String(job.error || "Unknown error").slice(0, 700)
+    ok ? "**SRT:** " + (job.file || "Created") : "**Error:** " + String(job.error || "Unknown error").slice(0, 700),
+    job.hfUpload ? "**Hugging Face:** " + job.hfUpload : ""
   ].filter(Boolean).join("\n");
   try {
     const response = await fetch(webhook, {
