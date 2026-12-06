@@ -6,32 +6,35 @@
 <style>
 :root{color-scheme:dark;--bg:#101318;--panel:#191e26;--line:#2b333f;--muted:#929cab;--text:#f3f5f8;--accent:#a8ed68}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{width:min(760px,calc(100% - 32px));margin:44px auto 70px}header{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+main{width:min(820px,calc(100% - 30px));margin:34px auto 70px}header{display:flex;align-items:center;gap:12px;margin-bottom:24px}
 .mark{width:42px;height:42px;border-radius:13px;background:var(--accent);color:#14200d;display:grid;place-items:center;font-weight:900;font-size:19px}
 h1{font-size:22px;line-height:1.2;margin:0;letter-spacing:-.5px}header p{margin:4px 0 0;color:var(--muted);font-size:13px}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}h2{font-size:15px;margin:0 0 14px}
-.drop{border:1px dashed #465363;border-radius:14px;padding:30px 16px;text-align:center;background:#141920}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:21px;margin-bottom:17px}h2{font-size:15px;margin:0 0 14px}
+.drop{border:1px dashed #465363;border-radius:14px;padding:27px 15px;text-align:center;background:#141920}
 .drop strong{display:block;font-size:15px;margin-bottom:5px}.drop p{margin:0 0 16px;color:var(--muted);font-size:13px}
 input[type=file]{display:none}.choose{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border-radius:10px;background:var(--accent);color:#14200d;font-weight:750;cursor:pointer}
 #selected{margin-top:13px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 button{border:0;border-radius:10px;padding:11px 17px;font:inherit;font-weight:750;cursor:pointer;background:var(--accent);color:#14200d}button:disabled{opacity:.45;cursor:not-allowed}
 .actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px}#status{font-size:13px;color:var(--muted);min-height:20px}
-.progress{height:5px;background:#2a323d;border-radius:9px;overflow:hidden;margin-top:13px;display:none}.bar{height:100%;width:0;background:var(--accent);transition:width .2s}
-.file{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.file:last-child{border:0;padding-bottom:0}
-.fname{font-size:14px;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin-top:3px}.download{color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}
-.empty{color:var(--muted);font-size:13px;padding:6px 0}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:25px}
-@media(max-width:480px){main{margin-top:26px}.panel{padding:17px}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}}
+.progress{height:7px;background:#2a323d;border-radius:9px;overflow:hidden;margin-top:14px;display:none}.bar{height:100%;width:0;background:var(--accent);transition:width .25s}.bar.indeterminate{width:35%;animation:move 1.15s ease-in-out infinite alternate}
+@keyframes move{from{transform:translateX(0)}to{transform:translateX(185%)}}
+.filecard{border:1px solid var(--line);border-radius:14px;padding:15px;margin-top:12px}.filehead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.fname{font-size:14px;font-weight:700;overflow-wrap:anywhere}.meta{font-size:12px;color:var(--muted);margin-top:3px}
+.download{color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}audio{width:100%;height:40px;margin:12px 0 4px}
+details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summary{font-size:13px;font-weight:700;color:var(--accent);cursor:pointer}
+.cues{margin-top:10px;display:grid;gap:9px}.cue{display:grid;grid-template-columns:108px 1fr;gap:10px;font-size:13px}.cue time{color:var(--muted);font-variant-numeric:tabular-nums}.cue span{white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{color:var(--muted);font-size:13px;padding:6px 0}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+@media(max-width:520px){main{margin-top:24px}.panel{padding:16px}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}.cue{grid-template-columns:1fr;gap:1px}.filehead{flex-direction:column}.download{align-self:flex-start}}
 </style></head>
 <body><main>
-<header><div class="mark">S</div><div><h1>Speech to Text</h1><p>English MP3 → SRT subtitles · Runs on this device</p></div></header>
+<header><div class="mark">S</div><div><h1>Speech to Text</h1><p>English MP3 → SRT subtitles · Whisper medium.en · Local device</p></div></header>
 <section class="panel"><h2>New transcription</h2>
 <div class="drop"><strong>Choose your MP3 files</strong><p>One or multiple files · Up to 1 GB per file</p>
 <label class="choose" for="files">Select MP3 files</label><input id="files" type="file" accept=".mp3,audio/mpeg" multiple>
 <div id="selected">No files selected</div></div>
 <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
 <div class="actions"><span id="status">Ready when you are.</span><button id="start" disabled>Generate SRT</button></div></section>
-<section class="panel"><h2>Generated subtitles <span id="count" style="color:var(--muted);font-weight:500"></span></h2><div id="outputs"><div class="empty">No SRT files yet.</div></div></section>
-<div class="foot">English-only · Whisper base.en · Private to your local network</div>
+<section class="panel"><h2>Generated transcripts <span id="count" style="color:var(--muted);font-weight:500"></span></h2><div id="outputs"><div class="empty">No SRT files yet.</div></div></section>
+<div class="foot">English-only · Audio files are kept locally for playback · Private to your local network</div>
 </main>
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
@@ -39,8 +42,86 @@ let chosen=[];
 picker.addEventListener("change",()=>{chosen=[...picker.files].filter(f=>/\.mp3$/i.test(f.name));selected.textContent=chosen.length?chosen.map(f=>f.name).join(" · "):"No MP3 files selected";start.disabled=!chosen.length;});
 function formatSize(n){return n<1024*1024?(n/1024).toFixed(0)+" KB":(n/1024/1024).toFixed(1)+" MB"}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function refresh(){try{const r=await fetch("/api/files"),data=await r.json();document.getElementById("count").textContent=data.files.length?"("+data.files.length+")":"";document.getElementById("outputs").innerHTML=data.files.length?data.files.map(f=>'<div class="file"><div><div class="fname">'+esc(f.name)+'</div><div class="meta">'+formatSize(f.size)+' · '+new Date(f.modified).toLocaleString()+'</div></div><a class="download" href="'+f.url+'" download>Download ↓</a></div>').join(""):'<div class="empty">No SRT files yet.</div>';}catch{}}
-function upload(file,index,total){return new Promise(resolve=>{const xhr=new XMLHttpRequest(),form=new FormData();form.append("file",file,file.name);xhr.open("POST","/api/transcribe");xhr.upload.onprogress=e=>{if(e.lengthComputable){bar.style.width=(e.loaded/e.total*100)+"%";statusEl.textContent="Uploading "+(index+1)+"/"+total+": "+Math.round(e.loaded/e.total*100)+"%";}};xhr.onload=()=>{let data={};try{data=JSON.parse(xhr.responseText)}catch{}resolve(xhr.status>=200&&xhr.status<300?{ok:true,data}:{ok:false,error:data.error||"Server error"});};xhr.onerror=()=>resolve({ok:false,error:"Network connection failed."});xhr.send(form);});}
-start.addEventListener("click",async()=>{if(!chosen.length)return;start.disabled=true;picker.disabled=true;progress.style.display="block";bar.style.width="0%";let success=0,errors=[];for(let i=0;i<chosen.length;i++){const file=chosen[i];statusEl.textContent="Starting "+(i+1)+"/"+chosen.length+": "+file.name;bar.style.width="0%";const result=await upload(file,i,chosen.length);if(result.ok){success++;statusEl.textContent="Finished "+(i+1)+"/"+chosen.length+": "+result.data.name;}else errors.push(file.name+": "+result.error);await refresh();}bar.style.width="100%";statusEl.textContent=errors.length?success+" completed · "+errors.length+" failed":"All done · "+success+" SRT file(s) ready";if(errors.length)alert(errors.join("\n\n"));picker.disabled=false;start.disabled=!chosen.length;});
+function parseSrt(srt){
+ const blocks=String(srt||"").trim().split(/\r?\n\s*\r?\n/).filter(Boolean);
+ if(!blocks.length)return '<div class="empty">Transcript is empty.</div>';
+ return '<div class="cues">'+blocks.map(block=>{
+  const lines=block.split(/\r?\n/);const ti=lines.findIndex(x=>x.includes("-->"));
+  const time=ti>=0?lines[ti].replace(/\s*-->\s*/," – "):"";
+  const words=lines.slice(ti>=0?ti+1:1).join("\n").trim();
+  if(!words)return "";
+  return '<div class="cue"><time>'+esc(time)+'</time><span>'+esc(words)+'</span></div>';
+ }).join("")+'</div>';
+}
+async function refresh(){
+ try{
+  const r=await fetch("/api/files"),data=await r.json();
+  document.getElementById("count").textContent=data.files.length?"("+data.files.length+")":"";
+  document.getElementById("outputs").innerHTML=data.files.length?data.files.map(f=>
+   '<article class="filecard"><div class="filehead"><div><div class="fname">'+esc(f.name)+'</div><div class="meta">'+formatSize(f.size)+' · '+new Date(f.modified).toLocaleString()+'</div></div><a class="download" href="'+f.url+'" download>Download SRT ↓</a></div>'+
+   (f.audioUrl?'<audio controls preload="none" src="'+f.audioUrl+'">Your browser does not support audio playback.</audio>':'')+
+   '<details open><summary>Transcript text</summary>'+parseSrt(f.text)+'</details></article>'
+  ).join(""):'<div class="empty">No SRT files yet.</div>';
+ }catch{}
+}
+function upload(file,index,total){
+ return new Promise(resolve=>{
+  const xhr=new XMLHttpRequest(),form=new FormData();form.append("file",file,file.name);xhr.open("POST","/api/transcribe");
+  xhr.upload.onprogress=e=>{
+   if(e.lengthComputable){
+    const pct=Math.round(e.loaded/e.total*100);
+    bar.classList.remove("indeterminate");bar.style.width=pct+"%";
+    statusEl.textContent="Uploading "+(index+1)+"/"+total+": "+pct+"%";
+   }
+  };
+  xhr.onload=()=>{
+   let data={};try{data=JSON.parse(xhr.responseText)}catch{}
+   resolve(xhr.status===202&&data.jobId?{ok:true,jobId:data.jobId}:{ok:false,error:data.error||"Server error"});
+  };
+  xhr.onerror=()=>resolve({ok:false,error:"Network connection failed."});
+  xhr.send(form);
+ });
+}
+async function waitForJob(id,index,total,fileName){
+ while(true){
+  let data;
+  try{const r=await fetch("/api/jobs/"+encodeURIComponent(id));data=await r.json();if(!r.ok)throw new Error(data.error||"Could not check job.");}
+  catch(e){return {ok:false,error:e.message||"Lost connection to server."};}
+  if(data.status==="done")return {ok:true,data};
+  if(data.status==="error")return {ok:false,error:data.error||"Transcription failed."};
+  const pct=Number(data.progress)||0;
+  if(pct>0){
+   bar.classList.remove("indeterminate");bar.style.width=pct+"%";
+   statusEl.textContent="Transcribing "+(index+1)+"/"+total+": "+pct+"% · "+fileName;
+  }else{
+   bar.classList.add("indeterminate");bar.style.width="35%";
+   statusEl.textContent="Transcribing "+(index+1)+"/"+total+" · "+fileName;
+  }
+  await new Promise(resolve=>setTimeout(resolve,1200));
+ }
+}
+start.addEventListener("click",async()=>{
+ if(!chosen.length)return;
+ start.disabled=true;picker.disabled=true;progress.style.display="block";
+ let success=0,errors=[];
+ for(let i=0;i<chosen.length;i++){
+  const file=chosen[i];
+  bar.classList.remove("indeterminate");bar.style.width="0%";
+  statusEl.textContent="Preparing "+(i+1)+"/"+chosen.length+": "+file.name;
+  const uploaded=await upload(file,i,chosen.length);
+  if(!uploaded.ok){errors.push(file.name+": "+uploaded.error);continue;}
+  statusEl.textContent="Upload complete. Starting Whisper...";
+  const result=await waitForJob(uploaded.jobId,i,chosen.length,file.name);
+  if(result.ok){
+   success++;bar.classList.remove("indeterminate");bar.style.width="100%";
+   statusEl.textContent="Completed "+(i+1)+"/"+chosen.length+": "+result.data.file;
+   await refresh();
+  }else errors.push(file.name+": "+result.error);
+ }
+ bar.classList.remove("indeterminate");bar.style.width="100%";
+ statusEl.textContent=errors.length?success+" completed · "+errors.length+" failed":"All done · "+success+" transcript(s) ready";
+ if(errors.length)alert(errors.join("\n\n"));
+ picker.disabled=false;start.disabled=!chosen.length;
+});
 refresh();
 </script></main></body></html>
