@@ -51,19 +51,23 @@ async function uploadSrtToHuggingFace(srtPath, filename) {
   try { token = fs.readFileSync(HF_TOKEN_FILE, "utf8").trim(); } catch {}
   if (!token) return "not configured";
   const safeFile = path.basename(filename);
-  const url = "https://huggingface.co/api/datasets/nobies/myaudio/upload/main/original_audio/" + encodeURIComponent(safeFile);
-  const response = await fetch(url, {
+  const content = fs.readFileSync(srtPath).toString("base64");
+  const payload = [
+    { key: "header", value: { summary: "Add transcript " + safeFile, description: "" } },
+    { key: "file", value: { content, path: "original_audio/" + safeFile, encoding: "base64" } }
+  ].map(item => JSON.stringify(item)).join("\n") + "\n";
+  const response = await fetch("https://huggingface.co/api/datasets/nobies/myaudio/commit/main", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + token,
-      "Content-Type": "application/octet-stream",
+      "Content-Type": "application/x-ndjson",
       "X-Repo-Commit-Message": "Add transcript " + safeFile
     },
-    body: fs.readFileSync(srtPath)
+    body: payload
   });
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 500);
-    throw new Error("Hugging Face upload failed: HTTP " + response.status + (detail ? " · " + detail : ""));
+    throw new Error("Hugging Face commit failed: HTTP " + response.status + (detail ? " · " + detail : ""));
   }
   return "uploaded";
 }
