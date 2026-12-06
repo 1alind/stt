@@ -44,6 +44,7 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 - English-only transcription
 - Batch upload of up to 15 MP3 files (1 GB per file), processed one at a time
 - One-click import of every MP3 in [nobies/myaudio/original_audio](https://huggingface.co/datasets/nobies/myaudio/tree/main/original_audio), downloaded directly by the phone and queued locally; downloads are streamed to disk, existing SRT/audio files are skipped, and the import continues server-side if the browser closes
+- Automatically upload each generated SRT to `nobies/myaudio/original_audio/` beside its matching MP3
 - Server-side duplicate check: existing SRTs are skipped before transcription
 - Browser-independent queue: after the full batch uploads, transcription continues on the phone even if the browser tab closes
 - Optional Discord webhook notification when the complete batch finishes, with success, skipped, and failed counts
@@ -55,6 +56,12 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 - Generated SRT files remain in **~/stt/data/srt**
 - Original MP3 files are kept in **~/stt/data/audio** for playback
 - No account, cloud API, or external transcription service
+
+## Hugging Face SRT uploads
+
+Create a Hugging Face access token with **write** permission at [Hugging Face token settings](https://huggingface.co/settings/tokens). Paste it into **Hugging Face uploads** on the local STT website and press **Save**. After each successful transcription, the matching SRT is uploaded to `nobies/myaudio/original_audio/` with the same base filename as the MP3.
+
+The token is stored on the phone at `~/.config/stt/huggingface-token` with owner-only file permissions. It is not stored in GitHub or browser storage. Anyone who can access the local website can replace the saved token, so use a trusted private network.
 
 ## Discord notifications
 
