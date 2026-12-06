@@ -23,11 +23,11 @@ else
   echo "[3/5] Existing whisper.cpp build found; skipping rebuild."
 fi
 
-echo "[4/5] Downloading English medium model (about 1.5 GB)..."
-if [ ! -s models/ggml-medium.en.bin ]; then
-  sh models/download-ggml-model.sh medium.en
+echo "[4/5] Downloading English small model (about 466 MB)..."
+if [ ! -s models/ggml-small.en.bin ]; then
+  sh models/download-ggml-model.sh small.en
 else
-  echo "medium.en model already exists; skipping download."
+  echo "small.en model already exists; skipping download."
 fi
 
 echo "[5/5] Installing app dependencies..."
@@ -35,5 +35,5 @@ cd "$HOME/stt"
 npm install
 
 echo
-echo "Installation complete. Default model: Whisper medium.en"
+echo "Installation complete. Default model: Whisper small.en"
 echo "Start with: cd ~/stt && npm start"
