@@ -43,7 +43,7 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 
 - English-only transcription
 - Batch upload of up to 15 MP3 files (1 GB per file), processed one at a time
-- One-click import of every MP3 in [nobies/myaudio/original_audio](https://huggingface.co/datasets/nobies/myaudio/tree/main/original_audio), downloaded directly by the phone and queued locally
+- One-click import of every MP3 in [nobies/myaudio/original_audio](https://huggingface.co/datasets/nobies/myaudio/tree/main/original_audio), downloaded directly by the phone and queued locally; downloads are streamed to disk, existing SRT/audio files are skipped, and the import continues server-side if the browser closes
 - Server-side duplicate check: existing SRTs are skipped before transcription
 - Browser-independent queue: after the full batch uploads, transcription continues on the phone even if the browser tab closes
 - Optional Discord webhook notification when the complete batch finishes, with success, skipped, and failed counts
