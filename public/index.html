@@ -22,7 +22,7 @@ button{border:0;border-radius:10px;padding:11px 17px;font:inherit;font-weight:75
 .download{color:var(--accent);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}.filetools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.delete{background:transparent;color:#ff8585;border:1px solid #75434a;padding:7px 10px;font-size:12px}audio{width:100%;height:40px;margin:12px 0 4px}
 details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summary{font-size:13px;font-weight:700;color:var(--accent);cursor:pointer}
 .cues{margin-top:10px;display:grid;gap:9px}.cue{display:grid;grid-template-columns:108px 1fr;gap:10px;font-size:13px}.cue time{color:var(--muted);font-variant-numeric:tabular-nums}.cue span{white-space:pre-wrap;overflow-wrap:anywhere}
-.empty{color:var(--muted);font-size:13px;padding:6px 0}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
+.empty{color:var(--muted);font-size:13px;padding:6px 0}.settings-row{display:flex;gap:9px;align-items:center}.settings-row input{flex:1;min-width:0;background:#11161d;border:1px solid var(--line);border-radius:10px;padding:11px 12px;color:var(--text);font:inherit}.settings-note{font-size:12px;color:var(--muted);margin:9px 0 0}.settings-status{font-size:12px;color:var(--muted);margin-top:9px;min-height:18px}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:24px}
 @media(max-width:520px){main{margin-top:24px}.panel{padding:16px}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}.cue{grid-template-columns:1fr;gap:1px}.filehead{flex-direction:column}.download{align-self:flex-start}}
 </style></head>
 <body><main>
@@ -33,11 +33,35 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <div id="selected">No files selected</div></div>
 <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
 <div class="actions"><span id="status">Ready when you are.</span><button id="start" disabled>Generate SRT</button></div></section>
+<section class="panel"><h2>Discord notifications</h2>
+<div class="settings-row"><input id="discordWebhook" type="password" placeholder="Paste Discord webhook URL" autocomplete="off" spellcheck="false"><button id="saveWebhook" type="button">Save</button></div>
+<div class="settings-note">Saved privately on this phone. Used to notify you when a batch finishes.</div>
+<div class="settings-status" id="webhookStatus">Checking saved webhook…</div></section>
 <section class="panel"><h2>Generated transcripts <span id="count" style="color:var(--muted);font-weight:500"></span></h2><div id="outputs"><div class="empty">No SRT files yet.</div></div></section>
 <div class="foot">English-only · Audio files are kept locally for playback · Private to your local network</div>
 </main>
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
+const webhookInput=document.getElementById("discordWebhook"),saveWebhookButton=document.getElementById("saveWebhook"),webhookStatus=document.getElementById("webhookStatus");
+async function loadWebhookStatus(){
+ try{
+  const r=await fetch("/api/settings/discord"),data=await r.json();
+  webhookStatus.textContent=data.configured?"Discord webhook is saved on this phone.":"No Discord webhook saved yet.";
+ }catch{webhookStatus.textContent="Could not check Discord settings.";}
+}
+saveWebhookButton.addEventListener("click",async()=>{
+ const webhook=webhookInput.value.trim();
+ if(!webhook){webhookStatus.textContent="Paste a webhook URL first.";return;}
+ saveWebhookButton.disabled=true;webhookStatus.textContent="Saving…";
+ try{
+  const r=await fetch("/api/settings/discord",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({webhook})});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||"Could not save webhook.");
+  webhookInput.value="";webhookStatus.textContent="Discord webhook saved securely on this phone.";
+ }catch(e){webhookStatus.textContent=e.message||"Could not save webhook.";}
+ finally{saveWebhookButton.disabled=false;}
+});
+loadWebhookStatus();
 let chosen=[];
 function safeBase(name){return name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").replace(/\s+/g,"_").replace(/\.mp3$/i,"").slice(0,100)||"audio";}
 picker.addEventListener("change",()=>{
