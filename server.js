@@ -11,9 +11,9 @@ const DATA = path.join(ROOT, "data");
 const UPLOADS = path.join(DATA, "uploads");
 const OUTPUTS = path.join(DATA, "srt");
 const WHISPER = process.env.WHISPER_BIN || path.join(os.homedir(), "stt", "whisper.cpp", "build", "bin", "whisper-cli");
-const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisper.cpp", "models", "ggml-base.en.bin");
+const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisper.cpp", "models", "ggml-medium.en.bin");
 const PORT = Number(process.env.STT_PORT || 8787);
-const THREADS = String(process.env.STT_THREADS || 4);
+const THREADS = String(process.env.STT_THREADS || 2);
 const MAX_FILE = 1024 * 1024 * 1024;
 
 for (const dir of [UPLOADS, OUTPUTS]) fs.mkdirSync(dir, { recursive: true });
@@ -23,7 +23,7 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 function safeName(name) {
-  return path.basename(name || "audio.mp3").replace(/[^a-zA-Z0-9._ -]/g, "_").replace(/\s+/g, "_").replace(/\.mp3$/i, "").slice(0, 100) || "audio";
+  return path.basename(name || "audio.mp3").replace(/[^a-zA-Z0-9._ -]/g, "_").replace(/\\s+/g, "_").replace(/\\.mp3$/i, "").slice(0, 100) || "audio";
 }
 function uniqueBase(name) {
   const base = safeName(name);
@@ -59,7 +59,7 @@ function transcribe(req, res) {
     if (field !== "file" || fileSeen) { stream.resume(); return; }
     fileSeen = true;
     originalName = info.filename || "audio.mp3";
-    if (!/\.mp3$/i.test(originalName)) { writeError = "Only MP3 files are supported."; stream.resume(); return; }
+    if (!/\\.mp3$/i.test(originalName)) { writeError = "Only MP3 files are supported."; stream.resume(); return; }
     inputPath = path.join(UPLOADS, Date.now() + "-" + Math.random().toString(36).slice(2) + ".mp3");
     const out = fs.createWriteStream(inputPath);
     stream.on("limit", () => { tooLarge = true; });
@@ -84,7 +84,7 @@ function transcribe(req, res) {
     }
     if (!fs.existsSync(MODEL)) {
       fs.rmSync(inputPath, { force: true });
-      return json(res, 500, { error: "English model not found. Run install.sh first." });
+      return json(res, 500, { error: "English medium model not found. Run bash install.sh first." });
     }
 
     const base = uniqueBase(originalName);
@@ -129,10 +129,11 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("\nSTT is running:");
+  console.log("\\nSTT is running:");
   console.log("  This device: http://127.0.0.1:" + PORT);
   for (const [name, entries] of Object.entries(os.networkInterfaces())) {
     for (const item of entries || []) if (item.family === "IPv4" && !item.internal) console.log("  Wi-Fi/LAN:  http://" + item.address + ":" + PORT);
   }
-  console.log("\nKeep Termux open while transcribing. Press Ctrl+C to stop.\n");
+  console.log("\\nModel: Whisper medium.en | CPU threads: " + THREADS);
+  console.log("Keep Termux open while transcribing. Press Ctrl+C to stop.\\n");
 });
