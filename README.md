@@ -42,7 +42,9 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 ## Features
 
 - English-only transcription
-- Multiple MP3 uploads, processed one at a time
+- Batch upload of up to 15 MP3 files (1 GB per file), processed one at a time
+- Server-side duplicate check: existing SRTs are skipped before transcription
+- Browser-independent queue: after the full batch uploads, transcription continues on the phone even if the browser tab closes
 - Upload and live transcription progress
 - In-browser audio playback for each completed transcription
 - Timestamped transcript text displayed in the page
@@ -69,6 +71,7 @@ STT_THREADS=3 npm start
 
 - The model is downloaded once; transcription works offline.
 - The web server listens on all network interfaces. Use it only on a trusted private Wi-Fi network; there is no login or password.
+- Keep Termux and the Node.js server running. Closing the browser after upload is safe; stopping/restarting the server interrupts the in-memory queue.
 - MP3 files up to 1 GB are accepted.
 - Original MP3 files are retained, so delete unwanted files from **~/stt/data/audio** to free storage.
 - small.en is lighter and faster than medium.en, with a modest reduction in accuracy. Close other apps before long transcriptions.
