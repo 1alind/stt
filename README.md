@@ -5,7 +5,7 @@ A local-network speech-to-text web app. Upload English MP3 files from any device
 ## Engine
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
-- OpenAI Whisper **medium.en** English-only model
+- OpenAI Whisper **small.en** English-only model
 - CPU inference, entirely local after setup
 - SRT output with timestamps
 - Defaults to 2 CPU threads to reduce memory pressure on Android
@@ -28,7 +28,7 @@ git pull
 bash install.sh
 ~~~
 
-The installer downloads the medium.en model (about 1.5 GB) once. It keeps existing SRT files and skips downloading the model again if it is already present.
+The installer downloads the small.en model (about 466 MB) once. It keeps existing SRT files and skips downloading the model again if it is already present.
 
 ## Start
 
@@ -71,4 +71,4 @@ STT_THREADS=3 npm start
 - The web server listens on all network interfaces. Use it only on a trusted private Wi-Fi network; there is no login or password.
 - MP3 files up to 1 GB are accepted.
 - Original MP3 files are retained, so delete unwanted files from **~/stt/data/audio** to free storage.
-- medium.en is much more demanding than base.en. Processing will be slower and may fail if Android runs low on available RAM. Close other apps before long transcriptions.
+- small.en is lighter and faster than medium.en, with a modest reduction in accuracy. Close other apps before long transcriptions.
