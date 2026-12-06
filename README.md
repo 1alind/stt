@@ -1,65 +1,68 @@
 # STT · MP3 to SRT for Termux
 
-A local-network speech-to-text web app. Upload one or more English MP3 files from any device on the same Wi-Fi, transcribe them on your Android phone, then download the generated SRT subtitles.
+A local-network speech-to-text web app. Upload English MP3 files from any device on the same Wi-Fi, transcribe them on your Android phone, then download the generated SRT subtitles.
 
 ## Engine
 
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
-- OpenAI Whisper **base.en** English-only model
+- OpenAI Whisper **medium.en** English-only model
 - CPU inference, entirely local after setup
 - SRT output with timestamps
+- Defaults to 2 CPU threads to reduce memory pressure on Android
 
-## Install on Termux
+## Install or upgrade
 
-\`\`\`bash
+```bash
 pkg install git
 git clone https://github.com/1alind/stt.git
 cd stt
 bash install.sh
-\`\`\`
+```
 
-The installer builds whisper.cpp and downloads the base.en model. The first installation needs internet and can take a while.
+For an existing installation, update the app and install the larger model:
+
+```bash
+cd ~/stt
+git pull
+bash install.sh
+```
+
+The installer downloads the medium.en model (about 1.5 GB) once. It keeps existing SRT files and skips downloading the model again if it is already present.
 
 ## Start
 
-\`\`\`bash
+```bash
 cd ~/stt
 npm start
-\`\`\`
+```
 
-The server prints the local Wi-Fi URL, for example:
-
-\`http://192.168.1.19:8787\`
-
-Open that address on another phone, tablet, or computer connected to the same Wi-Fi. Keep Termux running while the app is in use.
+Open `http://127.0.0.1:8787` on the phone, or use the Wi-Fi/LAN URL printed by the server on another device connected to the same network.
 
 ## Features
 
-- Multiple MP3 uploads, processed one at a time
 - English-only transcription
+- Multiple MP3 uploads, processed one at a time
 - Individual downloadable SRT files
-- Generated SRT files remain in \`~/stt/data/srt\`
-- Uploads are removed after transcription
+- Generated SRT files remain in `~/stt/data/srt`
+- Uploaded MP3 files are removed after transcription
 - No account, cloud API, or external transcription service
 
 ## Configuration
 
-Optional environment variables:
-
-- \`STT_PORT\`: web server port (default \`8787\`)
-- \`STT_THREADS\`: Whisper CPU threads (default \`4\`)
-- \`WHISPER_BIN\`: custom whisper-cli path
-- \`WHISPER_MODEL\`: custom GGML model path
+- `STT_PORT`: web server port (default `8787`)
+- `STT_THREADS`: Whisper CPU threads (default `2`)
+- `WHISPER_BIN`: custom whisper-cli path
+- `WHISPER_MODEL`: custom GGML model path
 
 Example:
 
-\`\`\`bash
-STT_PORT=8999 STT_THREADS=4 npm start
-\`\`\`
+```bash
+STT_THREADS=3 npm start
+```
 
 ## Notes
 
-- The model is downloaded once. Transcription itself works offline.
-- The web server listens on all network interfaces so devices on the same LAN can connect. Use it only on a trusted private Wi-Fi network; there is no login or password.
+- The model is downloaded once; transcription works offline.
+- The web server listens on all network interfaces. Use it only on a trusted private Wi-Fi network; there is no login or password.
 - MP3 files up to 1 GB are accepted.
-- The first build compiles whisper.cpp on the phone and may take several minutes.
+- medium.en is much more demanding than base.en. Processing will be slower and may fail if Android runs low on available RAM. Close other apps before long transcriptions.
