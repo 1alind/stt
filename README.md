@@ -47,6 +47,7 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 - In-browser audio playback for each completed transcription
 - Timestamped transcript text displayed in the page
 - Individual downloadable SRT files
+- Delete individual transcript history entries (also removes the paired saved MP3)
 - Generated SRT files remain in **~/stt/data/srt**
 - Original MP3 files are kept in **~/stt/data/audio** for playback
 - No account, cloud API, or external transcription service
