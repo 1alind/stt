@@ -112,6 +112,25 @@ function serveAudio(req, res, name) {
   res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": size, "Accept-Ranges": "bytes" });
   fs.createReadStream(file).pipe(res);
 }
+async function notifyDiscordFile(job, ok) {
+  let webhook = "";
+  try { webhook = fs.readFileSync(WEBHOOK_FILE, "utf8").trim(); } catch {}
+  if (!webhook) return;
+  const content = [
+    ok ? "✅ **Transcription completed**" : "❌ **Transcription failed**",
+    "**File:** " + (job.originalName || job.name || "Unknown"),
+    ok ? "**SRT:** " + (job.file || "Created") : "**Error:** " + String(job.error || "Unknown error").slice(0, 700)
+  ].join("\n");
+  try {
+    const response = await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: content.slice(0, 1900), allowed_mentions: { parse: [] } })
+    });
+    if (!response.ok) console.error("Discord file notification failed:", response.status, (await response.text()).slice(0, 300));
+    else console.log("Discord file notification sent:", job.originalName || job.name);
+  } catch (err) { console.error("Discord file notification error:", err.message); }
+}
 async function notifyDiscord(batch) {
   let webhook = "";
   try { webhook = fs.readFileSync(WEBHOOK_FILE, "utf8").trim(); } catch {}
@@ -138,6 +157,7 @@ async function notifyDiscord(batch) {
 function finishBatchJob(job, ok) {
   const batch = job.batch;
   if (!batch) return;
+  notifyDiscordFile(job, ok);
   if (ok) batch.done++;
   else { batch.failed++; batch.failedNames.push(job.originalName || job.name); }
   if (batch.task) {
