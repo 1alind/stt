@@ -33,6 +33,9 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <div id="selected">No files selected</div></div>
 <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
 <div class="actions"><span id="status">Ready when you are.</span><button id="start" disabled>Generate SRT</button></div></section>
+<section class="panel"><h2>Import from Hugging Face</h2>
+<p class="settings-note" style="margin:0 0 13px">Automatically download every MP3 from nobies/myaudio/original_audio and add it to the transcription queue. Existing files are skipped.</p>
+<div class="actions" style="margin-top:0"><span class="settings-status" id="hfStatus">Ready to import all MP3 files.</span><button id="hfImport" type="button">Import all MP3s</button></div></section>
 <section class="panel"><h2>Discord notifications</h2>
 <div class="settings-row"><input id="discordWebhook" type="password" placeholder="Paste Discord webhook URL" autocomplete="off" spellcheck="false"><button id="saveWebhook" type="button">Save</button></div>
 <div class="settings-note">Saved privately on this phone. Used to notify you when a batch finishes.</div>
@@ -43,6 +46,34 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
 const webhookInput=document.getElementById("discordWebhook"),saveWebhookButton=document.getElementById("saveWebhook"),webhookStatus=document.getElementById("webhookStatus");
+const hfImportButton=document.getElementById("hfImport"),hfStatus=document.getElementById("hfStatus");
+let hfImporting=false;
+async function runHuggingFaceImport(){
+ if(hfImporting)return;
+ hfImporting=true;hfImportButton.disabled=true;hfStatus.textContent="Connecting to Hugging Face…";
+ try{
+  const started=await fetch("/api/import/huggingface",{method:"POST"});
+  const initial=await started.json();
+  if(!started.ok||!initial.importId)throw new Error(initial.error||"Could not start Hugging Face import.");
+  while(true){
+   const r=await fetch("/api/import/huggingface/"+encodeURIComponent(initial.importId));
+   const task=await r.json();
+   if(!r.ok)throw new Error(task.error||"Could not check import status.");
+   if(task.status==="error")throw new Error(task.error||"Hugging Face import failed.");
+   const phase=task.status==="listing"||task.status==="starting"?"Finding MP3 files…":task.status==="downloading"?"Downloading "+task.processed+"/"+task.candidates+": "+(task.current||"") :task.status==="queued"?"Downloaded "+task.downloaded+" · queued "+task.queued+" for transcription…":"Import and transcription finished.";
+   hfStatus.textContent=phase+" · Skipped "+task.skipped.length+" · Download errors "+task.failed.length;
+   if(task.status==="completed"){
+    hfStatus.textContent="Finished. "+task.transcribed+" transcribed · "+task.skipped.length+" skipped · "+task.failed.length+" download errors · "+(task.transcriptionFailed||0)+" transcription errors.";
+    await refresh();break;
+   }
+   await new Promise(resolve=>setTimeout(resolve,1800));
+  }
+ }catch(e){hfStatus.textContent=e.message||"Import failed.";}
+ finally{hfImporting=false;hfImportButton.disabled=false;}
+}
+hfImportButton.addEventListener("click",()=>{
+ if(confirm("Download every MP3 in nobies/myaudio/original_audio and queue all new files for transcription?"))runHuggingFaceImport();
+});
 async function loadWebhookStatus(){
  try{
   const r=await fetch("/api/settings/discord"),data=await r.json();
