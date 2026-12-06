@@ -45,6 +45,7 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 - Batch upload of up to 15 MP3 files (1 GB per file), processed one at a time
 - Server-side duplicate check: existing SRTs are skipped before transcription
 - Browser-independent queue: after the full batch uploads, transcription continues on the phone even if the browser tab closes
+- Optional Discord webhook notification when the complete batch finishes, with success, skipped, and failed counts
 - Upload and live transcription progress
 - In-browser audio playback for each completed transcription
 - Timestamped transcript text displayed in the page
@@ -53,6 +54,18 @@ Open http://127.0.0.1:8787 on the phone, or use the Wi-Fi/LAN URL printed by the
 - Generated SRT files remain in **~/stt/data/srt**
 - Original MP3 files are kept in **~/stt/data/audio** for playback
 - No account, cloud API, or external transcription service
+
+## Discord notifications
+
+To enable batch-completion notifications, save your Discord webhook URL locally on the phone (never commit it to GitHub):
+
+~~~sh
+mkdir -p ~/.config/stt
+nano ~/.config/stt/discord-webhook
+chmod 600 ~/.config/stt/discord-webhook
+~~~
+
+Paste only the webhook URL into that file, save it, and restart the server. The webhook is read from `~/.config/stt/discord-webhook` and is not stored in this repository.
 
 ## Configuration
 
