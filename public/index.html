@@ -39,7 +39,35 @@ details{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}summar
 <script>
 const picker=document.getElementById("files"),start=document.getElementById("start"),statusEl=document.getElementById("status"),selected=document.getElementById("selected"),progress=document.getElementById("progress"),bar=document.getElementById("bar");
 let chosen=[];
-picker.addEventListener("change",()=>{const files=Array.from(picker.files||[]);if(files.length){chosen=files.filter(f=>/\.mp3$/i.test(f.name));}selected.textContent=chosen.length?chosen.map(f=>f.name).join(" · "):"No MP3 files selected";start.disabled=!chosen.length;});
+function safeBase(name){return name.split(/[\\/]/).pop().replace(/[^a-zA-Z0-9._ -]/g,"_").replace(/\\s+/g,"_").replace(/\\.mp3$/i,"").slice(0,100)||"audio";}
+picker.addEventListener("change",async()=>{
+ const files=Array.from(picker.files||[]).filter(f=>/\\.mp3$/i.test(f.name));
+ if(!files.length){chosen=[];selected.textContent="No MP3 files selected";start.disabled=true;return;}
+ selected.textContent="Checking existing transcripts...";
+ start.disabled=true;
+ try{
+  const response=await fetch("/api/files");
+  if(!response.ok)throw new Error("Could not check history");
+  const data=await response.json();
+  const existing=new Set(data.files.map(f=>f.name.replace(/\\.srt$/i,"").toLowerCase()));
+  const seen=new Set(),duplicates=[],fresh=[];
+  for(const file of files){
+   const key=safeBase(file.name).toLowerCase();
+   if(existing.has(key)||seen.has(key))duplicates.push(file.name);
+   else{fresh.push(file);seen.add(key);}
+  }
+  chosen=fresh;
+  const lines=[];
+  if(fresh.length)lines.push("Ready: "+fresh.map(f=>f.name).join(" · "));
+  if(duplicates.length)lines.push("Already generated, skipped: "+duplicates.join(" · "));
+  selected.textContent=lines.join(" | ");
+  start.disabled=!chosen.length;
+ }catch(e){
+  chosen=files;
+  selected.textContent="Could not check history. Selected: "+files.map(f=>f.name).join(" · ");
+  start.disabled=!chosen.length;
+ }
+});
 function formatSize(n){return n<1024*1024?(n/1024).toFixed(0)+" KB":(n/1024/1024).toFixed(1)+" MB"}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function parseSrt(srt){
