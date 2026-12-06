@@ -364,12 +364,12 @@ async function runHuggingFaceImport(task) {
       const base = safeName(originalName), key = base.toLowerCase();
       const srtExists = fs.existsSync(path.join(OUTPUTS, base + ".srt"));
       const audioExists = fs.existsSync(path.join(AUDIO, base + ".mp3"));
-      if (srtExists || audioExists || reserved.has(key)) {
-        task.skipped.push({ name: originalName, reason: srtExists ? "Transcript already exists." : "Audio already exists or duplicate filename." });
+      if (srtExists || reserved.has(key)) {
+        task.skipped.push({ name: originalName, reason: srtExists ? "Transcript already exists." : "Duplicate filename in Hugging Face dataset." });
         continue;
       }
       reserved.add(key);
-      candidates.push({ entry, originalName, base });
+      candidates.push({ entry, originalName, base, existingAudio: audioExists });
     }
     task.candidates = candidates.length;
     const queuedItems = [], batch = { total: 0, done: 0, failed: 0, failedNames: [], skipped: task.skipped, rejected: [], task };
@@ -377,16 +377,18 @@ async function runHuggingFaceImport(task) {
       const item = candidates[i];
       task.current = item.originalName;
       task.status = "downloading";
+      const audioPath = path.join(AUDIO, item.base + ".mp3");
       const tempPath = path.join(UPLOADS, "hf-" + crypto.randomBytes(10).toString("hex") + ".mp3");
       try {
-        await downloadHuggingFaceFile(item.entry, tempPath);
-        const audioPath = path.join(AUDIO, item.base + ".mp3");
-        fs.renameSync(tempPath, audioPath);
+        if (!item.existingAudio) {
+          await downloadHuggingFaceFile(item.entry, tempPath);
+          fs.renameSync(tempPath, audioPath);
+          task.downloaded++;
+        }
         const outputBase = path.join(OUTPUTS, item.base);
         const job = { id: crypto.randomUUID(), name: item.base, originalName: item.originalName, status: "queued", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "", batch };
         jobs.set(job.id, job);
         queuedItems.push({ job, audioPath, outputBase });
-        task.downloaded++;
       } catch (err) {
         fs.rmSync(tempPath, { force: true });
         task.failed.push({ name: item.originalName, reason: err.message });
