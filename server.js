@@ -16,6 +16,7 @@ const WHISPER = process.env.WHISPER_BIN || path.join(os.homedir(), "stt", "whisp
 const MODEL = process.env.WHISPER_MODEL || path.join(os.homedir(), "stt", "whisper.cpp", "models", "ggml-small.en.bin");
 const PORT = Number(process.env.STT_PORT || 8787);
 const THREADS = String(process.env.STT_THREADS || 2);
+const WEBHOOK_FILE = path.join(os.homedir(), ".config", "stt", "discord-webhook");
 const MAX_FILE = 1024 * 1024 * 1024;
 const jobs = new Map();
 const queue = [];
@@ -97,7 +98,38 @@ function serveAudio(req, res, name) {
   res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": size, "Accept-Ranges": "bytes" });
   fs.createReadStream(file).pipe(res);
 }
-function finishQueueItem() {
+async function notifyDiscord(batch) {
+  let webhook = "";
+  try { webhook = fs.readFileSync(WEBHOOK_FILE, "utf8").trim(); } catch {}
+  if (!webhook) { console.log("Discord notification skipped: webhook is not configured."); return; }
+  const lines = [
+    "🎙️ **STT batch finished**",
+    "✅ Transcribed: " + batch.done,
+    "⏭️ Skipped (already existed): " + batch.skipped.length,
+    "❌ Failed: " + (batch.failed + batch.rejected.length)
+  ];
+  if (batch.skipped.length) lines.push("", "**Skipped:**", ...batch.skipped.slice(0, 12).map(x => "• " + x.name));
+  if (batch.failedNames.length || batch.rejected.length) lines.push("", "**Failed:**", ...batch.failedNames.concat(batch.rejected.map(x => x.name)).slice(0, 12).map(x => "• " + x));
+  const content = lines.join("\n").slice(0, 1900);
+  try {
+    const response = await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, allowed_mentions: { parse: [] } })
+    });
+    if (!response.ok) console.error("Discord webhook failed:", response.status, (await response.text()).slice(0, 300));
+    else console.log("Discord batch notification sent.");
+  } catch (err) { console.error("Discord webhook error:", err.message); }
+}
+function finishBatchJob(job, ok) {
+  const batch = job.batch;
+  if (!batch) return;
+  if (ok) batch.done++;
+  else { batch.failed++; batch.failedNames.push(job.originalName || job.name); }
+  if (batch.done + batch.failed === batch.total) notifyDiscord(batch);
+}
+function finishQueueItem(job, ok) {
+  finishBatchJob(job, ok);
   activeJob = false;
   pumpQueue();
 }
@@ -118,7 +150,7 @@ function startJob(job, audioPath, outputBase) {
   let settled = false;
   let child;
   try { child = spawn(WHISPER, args, { stdio: ["ignore", "ignore", "pipe"] }); }
-  catch (err) { job.status = "error"; job.error = "Could not start whisper-cli: " + err.message; finishQueueItem(); return; }
+  catch (err) { job.status = "error"; job.error = "Could not start whisper-cli: " + err.message; finishQueueItem(job, false); return; }
   child.stderr.on("data", chunk => {
     stderr = (stderr + chunk.toString()).slice(-12000);
     const matches = [...stderr.matchAll(/progress\s*=\s*(\d{1,3})%/gi)];
@@ -127,7 +159,7 @@ function startJob(job, audioPath, outputBase) {
   child.on("error", err => {
     if (settled) return;
     settled = true; job.status = "error"; job.error = "Could not start whisper-cli: " + err.message;
-    fs.rmSync(audioPath, { force: true }); finishQueueItem();
+    fs.rmSync(audioPath, { force: true }); finishQueueItem(job, false);
   });
   child.on("close", code => {
     if (settled) return;
@@ -135,13 +167,13 @@ function startJob(job, audioPath, outputBase) {
     const srtPath = outputBase + ".srt";
     if (code !== 0 || !fs.existsSync(srtPath)) {
       job.status = "error"; job.error = "Transcription failed. " + (stderr.trim().slice(-1800) || "whisper-cli exited with code " + code);
-      fs.rmSync(audioPath, { force: true }); finishQueueItem(); return;
+      fs.rmSync(audioPath, { force: true }); finishQueueItem(job, false); return;
     }
     job.progress = 100; job.status = "done"; job.file = path.basename(srtPath);
     job.url = "/download/" + encodeURIComponent(job.file);
     job.audioUrl = "/audio/" + encodeURIComponent(path.basename(audioPath));
     job.text = fs.readFileSync(srtPath, "utf8");
-    finishQueueItem();
+    finishQueueItem(job, true);
   });
 }
 function uploadBatch(req, res) {
@@ -183,6 +215,7 @@ function uploadBatch(req, res) {
     }
     if (!fileCount) return json(res, 400, { error: "No files received." });
     const queued = [];
+    const batch = { total: 0, done: 0, failed: 0, failedNames: [], skipped, rejected };
     for (const item of accepted) {
       if (item.tooLarge || item.error || !fs.existsSync(item.tempPath)) {
         fs.rmSync(item.tempPath, { force: true });
@@ -193,13 +226,15 @@ function uploadBatch(req, res) {
       const outputBase = path.join(OUTPUTS, item.base);
       try { fs.renameSync(item.tempPath, audioPath); }
       catch (err) { fs.rmSync(item.tempPath, { force: true }); rejected.push({ name: item.originalName, reason: err.message }); continue; }
-      const job = { id: crypto.randomUUID(), name: item.base, originalName: item.originalName, status: "queued", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "" };
+      const job = { id: crypto.randomUUID(), name: item.base, originalName: item.originalName, status: "queued", progress: 0, error: null, file: null, url: null, audioUrl: null, text: "", batch };
       jobs.set(job.id, job);
       queued.push({ id: job.id, name: item.originalName, status: "queued" });
       queue.push({ job, audioPath, outputBase });
     }
+    batch.total = queued.length;
     pumpQueue();
     json(res, 202, { queued, skipped, rejected, queueLength: queue.length + (activeJob ? 1 : 0) });
+    if (!batch.total) notifyDiscord(batch);
   });
   req.pipe(bb);
 }
