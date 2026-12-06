@@ -269,10 +269,10 @@ async function listHuggingFaceAudio() {
     const entries = await response.json();
     if (!Array.isArray(entries)) throw new Error("Unexpected Hugging Face file listing response.");
     for (const entry of entries) {
-      if (entry.type === "file" && /\\.mp3$/i.test(entry.path || "")) files.push(entry);
+      if (entry.type === "file" && /\.mp3$/i.test(entry.path || "")) files.push(entry);
     }
     const link = response.headers.get("link") || "";
-    const match = link.match(/<([^>]+)>;\\s*rel="next"/i);
+    const match = link.match(/<([^>]+)>;\s*rel="next"/i);
     next = match ? new URL(match[1], next).href : "";
   }
   return files;
